@@ -11,6 +11,47 @@ const ALL_CATEGORY_DEFS = {
 
 const PARENT_CATEGORY_SLUGS = ['jewellery', 'accessories', 'beauty'];
 
+// Curated 50-product distribution (22 Jewellery + 10 Accessories + 18 Beauty = 50 total)
+const CURATED_50_COUNTS = {
+  // Jewellery (22)
+  'men-jewellery': 1,
+  'women-jewellery': 1,
+  'girls-jewellery': 1,
+  'kids-jewellery': 1,
+  earrings: 3,
+  necklaces: 3,
+  rings: 2,
+  bracelets: 2,
+  bangles: 2,
+  pendants: 2,
+  chains: 1,
+  anklets: 1,
+  watches: 2,
+
+  // Accessories (10)
+  bags: 3,
+  wallets: 2,
+  sunglasses: 2,
+  'hair-accessories': 2,
+  'fashion-accessories': 1,
+
+  // Beauty (18)
+  skincare: 2,
+  'face-wash': 2,
+  'face-cream': 2,
+  moisturizers: 2,
+  serums: 2,
+  sunscreen: 2,
+  cleansers: 1,
+  toners: 1,
+  makeup: 1,
+  'lip-care': 1,
+  'body-care': 1,
+  'hair-care': 1,
+};
+
+const EXPECTED_CATALOGUE_TOTAL = Object.values(CURATED_50_COUNTS).reduce((sum, n) => sum + n, 0);
+
 function slugify(value) {
   return String(value || '')
     .toLowerCase()
@@ -71,9 +112,9 @@ function buildDescription(item, def) {
     description: `Formulated by ${def.defaultBrand}, the ${name} delivers a ${materialOrTexture.toLowerCase()} ritual enriched with ${accent}. Dermatologist-tested, cruelty-free, and balanced for ${weightOrSkin.toLowerCase()} profiles in a ${sizeOrVol} vessel to restore visible comfort and radiance.`,
     usageInstructions:
       def.code === 'CLN' || def.code === 'FWS'
-        ? 'Massage onto damp skin in gentle circular motions for 30–45 seconds, then rinse thoroughly with lukewarm water.'
+        ? 'Massage onto damp skin in gentle circular motions for 30-45 seconds, then rinse thoroughly with lukewarm water.'
         : def.code === 'SUN'
-          ? 'Apply generously as the final morning skincare step 15 minutes before sun exposure. Reapply every 2–3 hours.'
+          ? 'Apply generously as the final morning skincare step 15 minutes before sun exposure. Reapply every 2-3 hours.'
           : 'Apply an even amount onto clean skin morning and evening, pressing gently until fully absorbed.',
     ingredients: `${accent}, Glycerin, Squalane, Panthenol, Tocopherol (Vitamin E), Butylene Glycol, Aqua.`,
     skinType: weightOrSkin,
@@ -100,9 +141,15 @@ function getCategoryImages(slug, index) {
     throw new Error(`No verified images available for category "${slug}"`);
   }
   const chosen = [];
-  for (let offset = 0; offset < 3; offset += 1) {
+  const count = Math.min(3, pool.length);
+  for (let offset = 0; offset < count; offset += 1) {
     const pick = pool[(index * 2 + offset) % pool.length];
-    chosen.push(pick.url);
+    if (!chosen.includes(pick.url)) {
+      chosen.push(pick.url);
+    }
+  }
+  while (chosen.length < 3) {
+    chosen.push(pool[chosen.length % pool.length].url);
   }
   return chosen;
 }
@@ -112,8 +159,17 @@ function generateProductionCatalogue() {
   const usedSlugs = new Set();
   const usedSkus = new Set();
 
-  for (const [categorySlug, def] of Object.entries(ALL_CATEGORY_DEFS)) {
-    def.items.forEach((item, index) => {
+  for (const [categorySlug, targetCount] of Object.entries(CURATED_50_COUNTS)) {
+    const def = ALL_CATEGORY_DEFS[categorySlug];
+    if (!def) {
+      throw new Error(`Missing category definition for "${categorySlug}"`);
+    }
+    const slice = def.items.slice(0, targetCount);
+    if (slice.length !== targetCount) {
+      throw new Error(`Category "${categorySlug}" has ${slice.length} items, expected ${targetCount}`);
+    }
+
+    slice.forEach((item, index) => {
       const [rawName, _accent, price, salePrice, , sizeOrVol, , color] = item;
       const numStr = String(index + 1).padStart(3, '0');
       const sku = `AUR-${def.code}-${numStr}`;
@@ -134,7 +190,8 @@ function generateProductionCatalogue() {
       const imageUrls = getCategoryImages(categorySlug, index);
 
       const variants = copy.variants.map((v, vIdx) => {
-        const vStock = vIdx === 0 ? Math.ceil(stockQuantity * v.stockRatio) : Math.max(1, stockQuantity - Math.ceil(stockQuantity * copy.variants[0].stockRatio));
+        const firstStock = Math.ceil(stockQuantity * copy.variants[0].stockRatio);
+        const vStock = vIdx === 0 ? firstStock : Math.max(1, stockQuantity - firstStock);
         return {
           variantName: v.variantName,
           sku: `${sku}-${v.suffix}`,
@@ -145,6 +202,7 @@ function generateProductionCatalogue() {
         };
       });
 
+      const globalIdx = products.length;
       products.push({
         categorySlug,
         parentSlug: def.parentSlug,
@@ -171,11 +229,11 @@ function generateProductionCatalogue() {
           categorySlug,
           slugify(color),
           def.categoryLabel.toLowerCase(),
-          index < 4 ? 'featured' : 'signature',
+          globalIdx < 12 ? 'featured' : 'signature',
         ],
-        isFeatured: index % 5 === 0,
-        isBestSeller: index % 5 === 1,
-        isNewArrival: index % 4 === 0,
+        isFeatured: globalIdx % 4 === 0,
+        isBestSeller: globalIdx % 5 === 1,
+        isNewArrival: globalIdx % 3 === 0,
         isActive: true,
         seoTitle: `${rawName} | ${def.categoryLabel} | AURELIA & CO.`,
         seoDescription: copy.shortDescription.slice(0, 155),
@@ -195,6 +253,8 @@ function generateProductionCatalogue() {
 
 module.exports = {
   ALL_CATEGORY_DEFS,
+  CURATED_50_COUNTS,
+  EXPECTED_CATALOGUE_TOTAL,
   PARENT_CATEGORY_SLUGS,
   generateProductionCatalogue,
 };

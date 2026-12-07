@@ -1,6 +1,10 @@
 const env = require('../src/config/env');
 const defaultDb = require('../src/config/db');
-const { generateProductionCatalogue, PARENT_CATEGORY_SLUGS } = require('../src/seeds/productionCatalogueData');
+const {
+  EXPECTED_CATALOGUE_TOTAL,
+  generateProductionCatalogue,
+  PARENT_CATEGORY_SLUGS,
+} = require('../src/seeds/productionCatalogueData');
 
 const REQUIRED_TABLES = [
   'categories',
@@ -118,20 +122,16 @@ async function analyzeCatalogueSeed({ db = defaultDb, catalogue = generateProduc
     }
   }
 
-  const underMinimum = Object.entries(projectedByCategory)
-    .filter(([, info]) => info.projectedActiveCount < 20)
-    .map(([slug, info]) => ({ slug, projectedActiveCount: info.projectedActiveCount }));
-
   return {
     status: missingCategories.length ? 'blocked_taxonomy_missing' : 'ready',
     database: env.db.database,
     schemaReady: true,
     existingTables: schemaState.existingTables,
     missingCategories,
+    expectedCatalogueTotal: EXPECTED_CATALOGUE_TOTAL,
     existingProductsTotal: existingProducts.length,
     toInsertCount,
     skippedExistingCount,
-    underMinimumAfterSeed: underMinimum,
     plannedSummary,
     projectedByCategory,
     readyToApply: missingCategories.length === 0,
@@ -273,7 +273,6 @@ async function applyCatalogueSeed({ db = defaultDb, catalogue = generateProducti
     status: 'applied',
     database: env.db.database,
     ...summary,
-    postCheckUnderMinimum: postCheck.underMinimumAfterSeed,
     totalProductsNow: postCheck.existingProductsTotal,
   };
 }

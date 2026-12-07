@@ -17,6 +17,7 @@ const catalogRoutes = require('./routes/catalogRoutes');
 const shoppingRoutes = require('./routes/shoppingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const voiceAssistantRoutes = require('./routes/voiceAssistantRoutes');
 
 const app = express();
 
@@ -109,6 +110,7 @@ app.get('/api/health/db', async (_req, res) => {
 app.use('/api/auth', noStorePrivate, authRoutes);
 app.use('/api/admin', noStorePrivate, adminRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/voice-assistant', noStorePrivate, voiceAssistantRoutes);
 app.use('/api', catalogRoutes);
 app.use('/api', noStorePrivate, shoppingRoutes);
 

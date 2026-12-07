@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 const {
   ALL_CATEGORY_DEFS,
+  CURATED_50_COUNTS,
+  EXPECTED_CATALOGUE_TOTAL,
   PARENT_CATEGORY_SLUGS,
   generateProductionCatalogue,
 } = require('../src/seeds/productionCatalogueData');
@@ -10,21 +12,22 @@ const {
 } = require('../scripts/seedProductionCatalogue');
 const env = require('../src/config/env');
 
-describe('Production Catalogue Data & Idempotent Seeding', () => {
-  it('generates at least 20 active unique products for every one of the 30 leaf categories', () => {
+describe('Production Catalogue Data (50-Product Scope) & Idempotent Seeding', () => {
+  it('generates exactly 50 unique active products balanced across Jewellery, Accessories and Beauty', () => {
     const catalogue = generateProductionCatalogue();
-    const expectedLeafSlugs = Object.keys(ALL_CATEGORY_DEFS);
 
-    expect(expectedLeafSlugs.length).toBe(30);
-    expect(catalogue.length).toBe(expectedLeafSlugs.length * 20);
+    expect(EXPECTED_CATALOGUE_TOTAL).toBe(50);
+    expect(catalogue.length).toBe(50);
 
     const byCategory = new Map();
+    const byDepartment = { jewellery: 0, accessories: 0, beauty: 0 };
     const seenSkus = new Set();
     const seenSlugs = new Set();
     const seenVariantSkus = new Set();
 
     for (const product of catalogue) {
       byCategory.set(product.categorySlug, (byCategory.get(product.categorySlug) || 0) + 1);
+      byDepartment[product.department] += 1;
 
       expect(seenSkus.has(product.sku)).toBe(false);
       seenSkus.add(product.sku);
@@ -43,22 +46,23 @@ describe('Production Catalogue Data & Idempotent Seeding', () => {
       expect(product.seoTitle).toBeTruthy();
       expect(product.seoDescription).toBeTruthy();
 
-      expect(product.images.length).toBeGreaterThanOrEqual(3);
+      expect(product.images.length).toBe(3);
       for (const img of product.images) {
         expect(img.imageUrl.startsWith('https://')).toBe(true);
         expect(img.imageUrl.length).toBeLessThanOrEqual(600);
         expect(img.imageUrl.toLowerCase()).not.toContain('.svg');
       }
 
-      expect(product.variants.length).toBeGreaterThanOrEqual(2);
+      expect(product.variants.length).toBe(2);
       for (const v of product.variants) {
         expect(seenVariantSkus.has(v.sku)).toBe(false);
         seenVariantSkus.add(v.sku);
       }
     }
 
-    for (const slug of expectedLeafSlugs) {
-      expect(byCategory.get(slug)).toBeGreaterThanOrEqual(20);
+    expect(byDepartment).toEqual({ jewellery: 22, accessories: 10, beauty: 18 });
+    for (const [slug, expected] of Object.entries(CURATED_50_COUNTS)) {
+      expect(byCategory.get(slug)).toBe(expected);
     }
   });
 
@@ -74,14 +78,14 @@ describe('Production Catalogue Data & Idempotent Seeding', () => {
     expect(dryRun.status).toBe('blocked_migrations_missing');
     expect(dryRun.schemaReady).toBe(false);
     expect(dryRun.readyToApply).toBe(false);
-    expect(dryRun.plannedSummary.totalPlannedProducts).toBe(600);
+    expect(dryRun.plannedSummary.totalPlannedProducts).toBe(50);
 
     await expect(applyCatalogueSeed({ db: emptyDb })).rejects.toMatchObject({
       code: 'SCHEMA_NOT_MIGRATED',
     });
   });
 
-  it('inserts 600 products on first apply and skips duplicates cleanly on second apply (idempotent)', async () => {
+  it('inserts 50 products on first apply and skips duplicates cleanly on second apply (idempotent)', async () => {
     const allCategorySlugs = [
       ...PARENT_CATEGORY_SLUGS.map((slug) => ({ slug, department: slug, name: slug.toUpperCase() })),
       ...Object.entries(ALL_CATEGORY_DEFS).map(([slug, def]) => ({
@@ -157,20 +161,19 @@ describe('Production Catalogue Data & Idempotent Seeding', () => {
 
     const preAnalysis = await analyzeCatalogueSeed({ db: statefulDb });
     expect(preAnalysis.readyToApply).toBe(true);
-    expect(preAnalysis.toInsertCount).toBe(600);
-    expect(preAnalysis.underMinimumAfterSeed).toEqual([]);
+    expect(preAnalysis.toInsertCount).toBe(50);
 
     const firstApply = await applyCatalogueSeed({ db: statefulDb });
-    expect(firstApply.inserted).toBe(600);
+    expect(firstApply.inserted).toBe(50);
     expect(firstApply.skipped).toBe(0);
-    expect(firstApply.imagesInserted).toBe(1800);
-    expect(firstApply.variantsInserted).toBe(1200);
-    expect(firstApply.postCheckUnderMinimum).toEqual([]);
+    expect(firstApply.imagesInserted).toBe(150);
+    expect(firstApply.variantsInserted).toBe(100);
+    expect(firstApply.totalProductsNow).toBe(50);
 
     const secondApply = await applyCatalogueSeed({ db: statefulDb });
     expect(secondApply.inserted).toBe(0);
-    expect(secondApply.skipped).toBe(600);
-    expect(insertedProducts.length).toBe(600);
+    expect(secondApply.skipped).toBe(50);
+    expect(insertedProducts.length).toBe(50);
   });
 
   it('resolves SSL CA certificates from DB_CA_CERT_PEM and DB_CA_CERT_BASE64 env strings', () => {
