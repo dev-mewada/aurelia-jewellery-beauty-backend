@@ -176,4 +176,77 @@ describe('Security & Auth API Suites', () => {
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('FORBIDDEN');
   });
+
+  it('POST /api/auth/register rejects duplicate verified email with 409 and cleans up OTP if Brevo fails', async () => {
+    vi.spyOn(userRepository, 'findByEmail').mockResolvedValueOnce({
+      id: 1,
+      email: 'verified@example.com',
+      is_email_verified: 1,
+    });
+    const dupRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Existing User',
+      email: 'verified@example.com',
+      password: 'StrongPassword1',
+    });
+    expect(dupRes.status).toBe(409);
+    expect(dupRes.body.code).toBe('EMAIL_EXISTS');
+
+    vi.spyOn(userRepository, 'findByEmail').mockResolvedValueOnce(null);
+    vi.spyOn(userRepository, 'createUser').mockResolvedValueOnce({
+      id: 43,
+      full_name: 'Retry User',
+      email: 'retry@example.com',
+      is_email_verified: 0,
+    });
+    vi.spyOn(userRepository, 'findLatestOtp').mockResolvedValueOnce(null);
+    vi.spyOn(userRepository, 'createOtpRecord').mockResolvedValueOnce(99);
+    const consumeSpy = vi.spyOn(userRepository, 'consumeOtp').mockResolvedValueOnce();
+    vi.spyOn(emailService, 'sendMail').mockRejectedValueOnce(
+      Object.assign(new Error('Brevo API authentication failed'), { statusCode: 503, code: 'BREVO_AUTH_FAILED', isOperational: true })
+    );
+
+    const failRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Retry User',
+      email: 'retry@example.com',
+      password: 'StrongPassword1',
+    });
+    expect(failRes.status).toBe(503);
+    expect(failRes.body.code).toBe('BREVO_AUTH_FAILED');
+    expect(consumeSpy).toHaveBeenCalledWith(99);
+  });
+
+  it('POST /api/auth/verify-otp rejects expired OTP with 400 OTP_EXPIRED and maps DB cert errors to 503', async () => {
+    vi.spyOn(userRepository, 'findByEmail').mockResolvedValueOnce({
+      id: 42,
+      email: 'aria@example.com',
+      is_email_verified: 0,
+    });
+    vi.spyOn(userRepository, 'findLatestOtp').mockResolvedValueOnce({
+      id: 8,
+      otp_hash: cryptoUtils.hashOtp('aria@example.com', 'register', '123456'),
+      attempts: 0,
+      max_attempts: 5,
+      expires_at: new Date(Date.now() - 60000),
+      consumed_at: null,
+    });
+
+    const expRes = await request(app).post('/api/auth/verify-otp').send({
+      email: 'aria@example.com',
+      otp: '123456',
+    });
+    expect(expRes.status).toBe(400);
+    expect(expRes.body.code).toBe('OTP_EXPIRED');
+
+    vi.spyOn(userRepository, 'findByEmail').mockRejectedValueOnce(
+      Object.assign(new Error('CA certificate not found'), { code: 'DB_CA_CERT_NOT_FOUND' })
+    );
+    const dbDownRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Aria Kapoor',
+      email: 'aria@example.com',
+      password: 'StrongPassword1',
+    });
+    expect(dbDownRes.status).toBe(503);
+    expect(dbDownRes.body.code).toBe('DB_CA_CERT_NOT_FOUND');
+    expect(dbDownRes.body.message).not.toBe('Internal server error.');
+  });
 });

@@ -11,6 +11,7 @@ const voiceMessageSchema = z.object({
     .max(500, 'Message cannot exceed 500 characters.'),
   language: z.enum(SUPPORTED_LANGUAGES).optional().default('en'),
   sessionKey: z.string().trim().min(1).max(120).optional(),
+  currentProductSlug: z.string().trim().min(1).max(180).optional(),
   history: z
     .array(
       z.object({

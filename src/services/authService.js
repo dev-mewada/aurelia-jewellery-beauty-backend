@@ -62,7 +62,7 @@ async function issueAndDispatchOtp({ user, email, purpose }) {
   const otpHash = cryptoUtils.hashOtp(email, purpose, otp);
   const expiresAt = new Date(Date.now() + env.otp.ttlMinutes * 60 * 1000);
 
-  await userRepository.createOtpRecord({
+  const otpId = await userRepository.createOtpRecord({
     userId: user ? user.id : null,
     email,
     purpose,
@@ -76,13 +76,18 @@ async function issueAndDispatchOtp({ user, email, purpose }) {
     purpose,
   });
 
-  await emailService.sendMail({
-    to: email,
-    toName: user?.full_name || '',
-    subject: mail.subject,
-    html: mail.html,
-    text: mail.text,
-  });
+  try {
+    await emailService.sendMail({
+      to: email,
+      toName: user?.full_name || '',
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+    });
+  } catch (err) {
+    await userRepository.consumeOtp(otpId).catch(() => {});
+    throw err;
+  }
 }
 
 async function register({ fullName, email, phone, password }) {
