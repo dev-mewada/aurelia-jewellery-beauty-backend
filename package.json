@@ -1,0 +1,48 @@
+{
+  "name": "aurelia-jewellery-beauty-backend",
+  "version": "1.0.0",
+  "description": "AURELIA & CO. Luxury Jewellery & Beauty E-Commerce REST API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "db:check": "node scripts/checkDb.js",
+    "db:migrate": "node scripts/runMigration.js",
+    "db:seed": "node scripts/seedTaxonomy.js",
+    "brevo:check": "node scripts/checkBrevo.js",
+    "brevo:test": "node scripts/sendTestEmail.js",
+    "create-admin": "node scripts/createAdmin.js",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "jewellery",
+    "beauty",
+    "ecommerce",
+    "express",
+    "mysql",
+    "ai"
+  ],
+  "license": "PRIVATE",
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "mysql2": "^3.13.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "nodemon": "^3.1.9",
+    "supertest": "^7.0.0",
+    "vitest": "^3.0.9"
+  }
+}

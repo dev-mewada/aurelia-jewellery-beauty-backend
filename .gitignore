@@ -1,0 +1,13 @@
+node_modules/
+coverage/
+.env
+.env.*
+!.env.example
+certs/*.pem
+certs/*.crt
+certs/*.key
+!certs/.gitkeep
+uploads/
+*.log
+.DS_Store
+Thumbs.db
