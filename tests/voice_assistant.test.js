@@ -227,4 +227,38 @@ describe('AI Voice Assistant Backend API Suites', () => {
     expect(duplicate.body.data.deduplicated).toBe(true);
     expect(addSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('resolves "What is the price of this product?" via currentProductSlug and handles "2000 rupaye ke andar" + "Add this product to my cart"', async () => {
+    vi.spyOn(productRepository, 'findBySlug').mockResolvedValue(SAMPLE_PRODUCT);
+    const listSpy = vi.spyOn(productRepository, 'listProducts').mockResolvedValue({
+      items: [SAMPLE_PRODUCT],
+      pagination: { total: 1, page: 1, limit: 6, totalPages: 1 },
+    });
+
+    const priceRes = await request(app).post('/api/voice-assistant/message').send({
+      message: 'What is the price of this product?',
+      language: 'en',
+      currentProductSlug: SAMPLE_PRODUCT.slug,
+    });
+    expect(priceRes.status).toBe(200);
+    expect(priceRes.body.data.intent).toBe('product_details');
+    expect(priceRes.body.data.products[0].id).toBe(11);
+    expect(priceRes.body.data.reply).toContain('4,990');
+
+    const rupayeRes = await request(app).post('/api/voice-assistant/message').send({
+      message: '2000 rupaye ke andar products batao',
+      language: 'hi',
+    });
+    expect(rupayeRes.status).toBe(200);
+    expect(listSpy).toHaveBeenCalledWith(expect.objectContaining({ maxPrice: 2000 }));
+
+    const addIntentRes = await request(app).post('/api/voice-assistant/message').send({
+      message: 'Add this product to my cart',
+      language: 'en',
+      currentProductSlug: SAMPLE_PRODUCT.slug,
+    });
+    expect(addIntentRes.status).toBe(200);
+    expect(addIntentRes.body.data.intent).toBe('add_to_cart');
+    expect(addIntentRes.body.data.authRequired).toBe(true);
+  });
 });

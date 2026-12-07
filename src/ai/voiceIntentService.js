@@ -38,10 +38,10 @@ const DEPARTMENT_SYNONYMS = [
 ];
 
 const HINGLISH_MARKERS = [
-  'dikhao', 'dikha', 'batao', 'bata', 'chahiye', 'karo', 'kardo', 'kar do',
-  'daalo', 'dalo', 'hatao', 'nikalo', 'mera', 'meri', 'mere', 'neeche',
+  'dikhao', 'dikha', 'dikhaiye', 'batao', 'bata', 'bataiye', 'chahiye', 'karo', 'kardo', 'kar do',
+  'daalo', 'dalo', 'hatao', 'nikalo', 'mera', 'meri', 'mere', 'neeche', 'andar',
   'ke andar', 'ke beech', 'kitna', 'kitne', 'kya hai', 'hai kya', 'sasta',
-  'aur', 'wala', 'wali', 'banao', 'bhej', 'order dikhao', 'bag mein', 'cart mein',
+  'aur', 'wala', 'wali', 'banao', 'bhej', 'order dikhao', 'bag mein', 'cart mein', 'rupaye',
 ];
 
 function normalizeText(text) {
@@ -73,13 +73,13 @@ function extractPriceRange(text) {
   }
 
   const underMatch = text.match(
-    /(?:under|below|less than|within|max|upto|up to|ke neeche|ke niche|se kam|ke andar|तक|नीचे|कम)\s*(?:₹|rs\.?|inr)?\s*(\d{3,6})/i
+    /(?:under|below|less than|within|max|upto|up to|ke neeche|ke niche|se kam|ke andar|andar|तक|नीचे|कम)\s*(?:₹|rs\.?|inr|rupaye|rupees)?\s*(\d{3,6})/i
   );
   if (underMatch) {
     return { minPrice: null, maxPrice: Number(underMatch[1]) };
   }
 
-  const hindiUnderPrefix = text.match(/(?:₹|rs\.?|inr)?\s*(\d{3,6})\s*(?:ke neeche|ke niche|se kam|ke andar|tak|से कम|के नीचे|तक)/i);
+  const hindiUnderPrefix = text.match(/(?:₹|rs\.?|inr)?\s*(\d{3,6})\s*(?:rupaye|rupees|rs|inr)?\s*(?:ke neeche|ke niche|se kam|ke andar|andar|tak|से कम|के नीचे|तक)/i);
   if (hindiUnderPrefix) {
     return { minPrice: null, maxPrice: Number(hindiUnderPrefix[1]) };
   }
@@ -147,9 +147,10 @@ function extractSearchKeywords(text) {
     'add', 'bag', 'cart', 'my', 'from', 'remove', 'delete', 'increase', 'decrease',
     'quantity', 'qty', 'update', 'change', 'under', 'below', 'between', 'above', 'rs',
     'inr', 'products', 'product', 'items', 'item', 'some', 'best', 'good', 'with',
-    'dikhao', 'dikha', 'batao', 'chahiye', 'karo', 'kardo', 'daalo', 'dalo', 'hatao',
-    'nikalo', 'mein', 'ke', 'ki', 'ka', 'neeche', 'niche', 'se', 'aur', 'kya', 'hai',
-    'mujhe', 'mere', 'mera', 'meri', 'दिखाओ', 'बताओ', 'चाहिए', 'में', 'के', 'का', 'की', 'करो',
+    'dikhao', 'dikha', 'dikhaiye', 'batao', 'bataiye', 'chahiye', 'karo', 'kardo', 'daalo', 'dalo', 'hatao',
+    'nikalo', 'mein', 'ke', 'ki', 'ka', 'ko', 'ye', 'yeh', 'is', 'neeche', 'niche', 'andar', 'se', 'aur',
+    'kya', 'hai', 'mujhe', 'mere', 'mera', 'meri', 'rupaye', 'rupees', 'latest', 'this', 'that', 'show',
+    'दिखाओ', 'बताओ', 'चाहिए', 'में', 'के', 'का', 'की', 'करो',
   ]);
 
   const tokens = text
@@ -189,15 +190,7 @@ function parseVoiceIntent(rawMessage, requestedLanguage = 'en') {
     };
   }
 
-  // 2. Cart summary / view cart
-  if (
-    /\b(cart summary|show cart|view cart|my cart|what is in my cart|my bag|show bag|view bag|cart total)\b/i.test(text) ||
-    /(मेरा कार्ट|बैग दिखाओ|कार्ट टोटल|cart dikhao|bag dikhao|cart mein kya|bag mein kya)/i.test(text)
-  ) {
-    return { intent: 'view_cart', language, text };
-  }
-
-  // 3. Remove from cart
+  // 2. Cart mutation intents checked BEFORE view_cart so "Add to my cart" isn't shadowed by "my cart"
   if (
     (/\b(remove|delete)\b/i.test(text) && /\b(cart|bag)\b/i.test(text)) ||
     /\b(hatao|nikalo)\b/i.test(text) ||
@@ -212,7 +205,6 @@ function parseVoiceIntent(rawMessage, requestedLanguage = 'en') {
     };
   }
 
-  // 4. Increase / decrease / update quantity
   if (
     /\b(increase|decrease|reduce|increment|decrement|update quantity|change quantity)\b/i.test(text) ||
     /\b(badhao|kam karo|ghatao)\b/i.test(text) ||
@@ -235,10 +227,9 @@ function parseVoiceIntent(rawMessage, requestedLanguage = 'en') {
     };
   }
 
-  // 5. Add to cart
   if (
-    /\b(add to cart|add to bag|add this|add .* to cart|add .* to bag|buy this)\b/i.test(text) ||
-    /\b(cart mein daalo|cart mein dalo|bag mein daalo|bag mein dalo|add karo)\b/i.test(text) ||
+    /\b(add to cart|add to bag|add this|add .* to cart|add .* to bag|add .* to my cart|add .* to my bag|buy this)\b/i.test(text) ||
+    /\b(cart mein .*add|bag mein .*add|cart mein daalo|cart mein dalo|bag mein daalo|bag mein dalo|add karo|add kar do)\b/i.test(text) ||
     /(कार्ट में डालो|बैग में डालो|कार्ट में जोड़ें)/.test(text)
   ) {
     return {
@@ -249,6 +240,14 @@ function parseVoiceIntent(rawMessage, requestedLanguage = 'en') {
       keywords: extractSearchKeywords(text),
       category,
     };
+  }
+
+  // 3. Cart summary / view cart
+  if (
+    /\b(cart summary|show cart|view cart|my cart|what is in my cart|my bag|show bag|view bag|cart total)\b/i.test(text) ||
+    /(मेरा कार्ट|बैग दिखाओ|कार्ट टोटल|cart dikhao|bag dikhao|cart mein kya|bag mein kya)/i.test(text)
+  ) {
+    return { intent: 'view_cart', language, text };
   }
 
   // 6. Orders / Delivery status
@@ -308,6 +307,7 @@ function parseVoiceIntent(rawMessage, requestedLanguage = 'en') {
   }
 
   if (
+    (!minPrice && !maxPrice && (/\b(price|cost|rate)\b/i.test(text) || /(कीमत|मूल्य|प्राइस)/.test(text))) ||
     /\b(explain|details|describe|ingredients|material|specifications|spec|tell me about)\b/i.test(text) ||
     /(विवरण|जानकारी|सामग्री)/.test(text)
   ) {

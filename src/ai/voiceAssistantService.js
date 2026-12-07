@@ -307,12 +307,32 @@ async function handleVoiceMessage({ user = null, body }) {
     }
 
     if (parsed.intent === 'add_to_cart') {
-      const searchRes = await searchCatalogueMatches({
-        keywords: parsed.keywords,
-        category: parsed.category,
-        limit: 4,
-      });
-      const serialized = searchRes.items.map(serializeVoiceProduct);
+      let serialized = [];
+      if (!parsed.keywords && !parsed.category && body.currentProductSlug) {
+        const ctxProduct = await productRepository.findBySlug(body.currentProductSlug);
+        if (ctxProduct && ctxProduct.is_active) {
+          serialized = [serializeVoiceProduct(ctxProduct)];
+        }
+      }
+      if (!serialized.length && !parsed.keywords && !parsed.category) {
+        return {
+          ...baseMeta,
+          products: [],
+          reply: localized(lang, {
+            en: 'Which product would you like me to add to your bag? Open a product page or say its name.',
+            hi: 'आप किस उत्पाद को अपने बैग में जोड़ना चाहते हैं? कृपया उत्पाद खोलें या उसका नाम बताएं।',
+            hinglish: 'Aap kaunsa product bag mein add karna chahte hain? Product page kholein ya naam batayein.',
+          }),
+        };
+      }
+      if (!serialized.length) {
+        const searchRes = await searchCatalogueMatches({
+          keywords: parsed.keywords,
+          category: parsed.category,
+          limit: 4,
+        });
+        serialized = searchRes.items.map(serializeVoiceProduct);
+      }
       if (!serialized.length) {
         return {
           ...baseMeta,
@@ -477,12 +497,32 @@ async function handleVoiceMessage({ user = null, body }) {
 
   // 8. Product details & Stock check
   if (parsed.intent === 'product_details' || parsed.intent === 'check_stock') {
-    const searchRes = await searchCatalogueMatches({
-      keywords: parsed.keywords,
-      category: parsed.category,
-      limit: 3,
-    });
-    const serialized = searchRes.items.map(serializeVoiceProduct);
+    let serialized = [];
+    if (!parsed.keywords && !parsed.category && body.currentProductSlug) {
+      const ctxProduct = await productRepository.findBySlug(body.currentProductSlug);
+      if (ctxProduct && ctxProduct.is_active) {
+        serialized = [serializeVoiceProduct(ctxProduct)];
+      }
+    }
+    if (!serialized.length && !parsed.keywords && !parsed.category) {
+      return {
+        ...baseMeta,
+        products: [],
+        reply: localized(lang, {
+          en: 'Please specify the product name or open a product page so I can share its exact price and stock.',
+          hi: 'कृपया उत्पाद का नाम बताएं या प्रोडक्ट पेज खोलें ताकि मैं सही कीमत और स्टॉक बता सकूं।',
+          hinglish: 'Please product ka naam batayein ya product page kholein taaki main exact price aur stock bata sakoon.',
+        }),
+      };
+    }
+    if (!serialized.length) {
+      const searchRes = await searchCatalogueMatches({
+        keywords: parsed.keywords,
+        category: parsed.category,
+        limit: 3,
+      });
+      serialized = searchRes.items.map(serializeVoiceProduct);
+    }
     if (!serialized.length) {
       return {
         ...baseMeta,

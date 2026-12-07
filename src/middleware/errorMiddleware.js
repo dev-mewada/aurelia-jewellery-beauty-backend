@@ -20,6 +20,24 @@ function errorHandler(err, req, res, _next) {
     statusCode = 409;
     code = 'DUPLICATE_RESOURCE';
     message = 'A record with this unique identifier already exists.';
+  } else if (
+    [
+      'DB_CA_CERT_NOT_FOUND',
+      'DB_CA_CERT_MISSING',
+      'DB_CA_CERT_INVALID',
+      'DB_CONFIG_ERROR',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'ENOTFOUND',
+      'PROTOCOL_CONNECTION_LOST',
+      'ER_ACCESS_DENIED_ERROR',
+      'ER_BAD_DB_ERROR',
+    ].includes(err.code)
+  ) {
+    statusCode = 503;
+    code = err.code || 'DATABASE_UNAVAILABLE';
+    message = 'Service temporarily unavailable due to a database connectivity issue. Please try again shortly.';
+    details = undefined;
   } else if (!err.isOperational && env.isProd) {
     message = 'Internal server error.';
     details = undefined;
