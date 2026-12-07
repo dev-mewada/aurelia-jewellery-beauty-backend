@@ -1,4 +1,9 @@
 const { z } = require('zod');
+const {
+  optionalNonNegativeNum,
+  nullablePositiveNum,
+  nullablePositiveInt,
+} = require('./helpers');
 
 const productQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -6,8 +11,8 @@ const productQuerySchema = z.object({
   q: z.string().trim().max(160).optional(),
   category: z.string().trim().max(150).optional(),
   department: z.enum(['jewellery', 'accessories', 'beauty']).optional(),
-  minPrice: z.coerce.number().min(0).optional(),
-  maxPrice: z.coerce.number().min(0).optional(),
+  minPrice: optionalNonNegativeNum,
+  maxPrice: optionalNonNegativeNum,
   material: z.string().trim().max(120).optional(),
   skinType: z.string().trim().max(120).optional(),
   color: z.string().trim().max(80).optional(),
@@ -34,8 +39,8 @@ const variantItemSchema = z.object({
   size: z.string().trim().max(80).optional().nullable(),
   material: z.string().trim().max(140).optional().nullable(),
   weight: z.string().trim().max(60).optional().nullable(),
-  price: z.coerce.number().positive().optional().nullable(),
-  salePrice: z.coerce.number().positive().optional().nullable(),
+  price: nullablePositiveNum,
+  salePrice: nullablePositiveNum,
   stockQuantity: z.coerce.number().int().min(0).default(0),
   isActive: z.boolean().optional().default(true),
 });
@@ -47,10 +52,10 @@ const createProductSchema = z.object({
   shortDescription: z.string().trim().max(400).optional().nullable(),
   description: z.string().trim().min(10).max(10000),
   categoryId: z.coerce.number().int().positive(),
-  subcategoryId: z.coerce.number().int().positive().optional().nullable(),
+  subcategoryId: nullablePositiveInt,
   brand: z.string().trim().min(1).max(120).default('AURELIA & CO.'),
   price: z.coerce.number().positive('Price must be greater than 0.'),
-  salePrice: z.coerce.number().positive().optional().nullable(),
+  salePrice: nullablePositiveNum,
   stockQuantity: z.coerce.number().int().min(0).default(0),
   attributes: z.record(z.any()).optional().nullable(),
   color: z.string().trim().max(80).optional().nullable(),

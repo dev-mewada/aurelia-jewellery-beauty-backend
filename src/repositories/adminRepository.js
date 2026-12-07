@@ -42,8 +42,8 @@ async function getDashboardStats({ startDate = null, endDate = null } = {}) {
     ),
     db.query(
       `SELECT c.department, c.name AS category_name,
-              COALESCE(SUM(oi.line_total), 0) AS revenue,
-              COALESCE(SUM(oi.quantity), 0) AS units_sold
+              COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.line_total ELSE 0 END), 0) AS revenue,
+              COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) AS units_sold
        FROM categories c
        LEFT JOIN products p ON p.category_id = c.id
        LEFT JOIN order_items oi ON oi.product_id = p.id
@@ -288,7 +288,14 @@ async function adjustInventory({ productId, variantId = null, quantityDelta, low
     await conn.execute(
       `INSERT INTO inventory_movements (product_id, variant_id, movement_type, quantity_delta, reference_type, reference_id, note, created_by)
        VALUES (?, ?, 'manual_adjustment', ?, 'admin', ?, ?, ?)`,
-      [productId, variantId, quantityDelta, adminUserId, note, adminUserId]
+      [
+        productId,
+        variantId ?? null,
+        quantityDelta,
+        adminUserId ?? null,
+        note ?? 'Manual inventory adjustment',
+        adminUserId ?? null,
+      ]
     );
   });
 }

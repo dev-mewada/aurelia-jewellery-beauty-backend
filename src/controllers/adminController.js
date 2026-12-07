@@ -66,7 +66,8 @@ async function createProduct(req, res, next) {
 
 async function updateProduct(req, res, next) {
   try {
-    const product = await catalogService.updateProduct(Number(req.params.id), req.body);
+    const id = parsePositiveInt(req.params.id, 'product id');
+    const product = await catalogService.updateProduct(id, req.body);
     await adminRepository.logAdminActivity({
       adminUserId: req.user.id,
       action: 'UPDATE_PRODUCT',
@@ -85,12 +86,13 @@ async function updateProduct(req, res, next) {
 
 async function deleteProduct(req, res, next) {
   try {
-    await catalogService.deleteProduct(Number(req.params.id));
+    const id = parsePositiveInt(req.params.id, 'product id');
+    await catalogService.deleteProduct(id);
     await adminRepository.logAdminActivity({
       adminUserId: req.user.id,
       action: 'DEACTIVATE_PRODUCT',
       entityType: 'product',
-      entityId: Number(req.params.id),
+      entityId: id,
       ipAddress: req.ip,
     });
     return sendSuccess(res, { message: 'Product deactivated successfully.' });
@@ -123,7 +125,8 @@ async function createCategory(req, res, next) {
 
 async function updateCategory(req, res, next) {
   try {
-    const category = await catalogService.updateCategory(Number(req.params.id), req.body);
+    const id = parsePositiveInt(req.params.id, 'category id');
+    const category = await catalogService.updateCategory(id, req.body);
     return sendSuccess(res, { message: 'Category updated.', data: { category } });
   } catch (err) {
     return next(err);
@@ -132,7 +135,8 @@ async function updateCategory(req, res, next) {
 
 async function deleteCategory(req, res, next) {
   try {
-    await catalogService.deleteCategory(Number(req.params.id));
+    const id = parsePositiveInt(req.params.id, 'category id');
+    await catalogService.deleteCategory(id);
     return sendSuccess(res, { message: 'Category deleted.' });
   } catch (err) {
     return next(err);
@@ -173,8 +177,9 @@ async function listOrders(req, res, next) {
 
 async function updateOrderStatus(req, res, next) {
   try {
+    const orderId = parsePositiveInt(req.params.id, 'order id');
     const order = await orderService.adminUpdateOrderStatus({
-      orderId: Number(req.params.id),
+      orderId,
       status: req.body.status,
       reason: req.body.reason,
       adminUserId: req.user.id,
@@ -225,7 +230,8 @@ async function createCoupon(req, res, next) {
 
 async function toggleCoupon(req, res, next) {
   try {
-    await adminRepository.toggleCoupon(Number(req.params.id), Boolean(req.body.isActive));
+    const id = parsePositiveInt(req.params.id, 'coupon id');
+    await adminRepository.toggleCoupon(id, Boolean(req.body.isActive));
     return sendSuccess(res, { message: 'Coupon status updated.' });
   } catch (err) {
     return next(err);
@@ -234,7 +240,8 @@ async function toggleCoupon(req, res, next) {
 
 async function deleteCoupon(req, res, next) {
   try {
-    await adminRepository.deleteCoupon(Number(req.params.id));
+    const id = parsePositiveInt(req.params.id, 'coupon id');
+    await adminRepository.deleteCoupon(id);
     return sendSuccess(res, { message: 'Coupon deleted.' });
   } catch (err) {
     return next(err);
@@ -261,7 +268,8 @@ async function createBanner(req, res, next) {
 
 async function deleteBanner(req, res, next) {
   try {
-    await adminRepository.deleteBanner(Number(req.params.id));
+    const id = parsePositiveInt(req.params.id, 'banner id');
+    await adminRepository.deleteBanner(id);
     return sendSuccess(res, { message: 'Banner deleted.' });
   } catch (err) {
     return next(err);
@@ -279,7 +287,8 @@ async function listReviews(_req, res, next) {
 
 async function moderateReview(req, res, next) {
   try {
-    const ok = await adminRepository.moderateReview(Number(req.params.id), req.body.status);
+    const id = parsePositiveInt(req.params.id, 'review id');
+    const ok = await adminRepository.moderateReview(id, req.body.status);
     if (!ok) throw new AppError('Review not found.', 404, 'REVIEW_NOT_FOUND');
     return sendSuccess(res, { message: 'Review status updated.' });
   } catch (err) {
