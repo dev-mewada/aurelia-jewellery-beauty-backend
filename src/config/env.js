@@ -31,6 +31,8 @@ const dbHost = rawDbHost || 'localhost';
 const isLocalHost = dbHost === 'localhost' || dbHost === '127.0.0.1';
 const dbSsl = parseBoolean(process.env.DB_SSL, !isLocalHost);
 const resolvedCaCertPath = resolveCaCertPath(process.env.DB_CA_CERT_PATH || '');
+const rawCaCertPem = (process.env.DB_CA_CERT_PEM || '').replace(/\\n/g, '\n').trim();
+const rawCaCertBase64 = (process.env.DB_CA_CERT_BASE64 || '').trim();
 
 const rawPort = process.env.PORT !== undefined ? Number(process.env.PORT) : 5000;
 const rawDbPort = process.env.DB_PORT !== undefined ? Number(process.env.DB_PORT) : 3306;
@@ -56,6 +58,8 @@ const env = {
     database: (process.env.DB_NAME || '').trim() || 'jewellery_beauty_store',
     ssl: dbSsl,
     caCertPath: resolvedCaCertPath,
+    caCertPem: rawCaCertPem,
+    caCertBase64: rawCaCertBase64,
     hasExplicitHost: Boolean(rawDbHost),
     hasExplicitUser: Boolean((process.env.DB_USER || '').trim()),
     hasExplicitDatabase: Boolean((process.env.DB_NAME || '').trim()),
@@ -131,6 +135,37 @@ function validateBrevoConfig(config = env) {
   return { valid: errors.length === 0, errors };
 }
 
+function resolveDbCaPem(config = env) {
+  const inlinePem = (config.db.caCertPem || '').replace(/\\n/g, '\n').trim();
+  if (inlinePem) {
+    return inlinePem;
+  }
+
+  const base64Pem = (config.db.caCertBase64 || '').trim();
+  if (base64Pem) {
+    const decoded = Buffer.from(base64Pem, 'base64').toString('utf8').trim();
+    if (decoded.includes('BEGIN CERTIFICATE')) {
+      return decoded;
+    }
+    const err = new Error('DB_CA_CERT_BASE64 did not decode to a valid PEM certificate.');
+    err.code = 'DB_CA_CERT_INVALID';
+    throw err;
+  }
+
+  if (config.db.caCertPath && fs.existsSync(config.db.caCertPath)) {
+    return fs.readFileSync(config.db.caCertPath, 'utf8');
+  }
+
+  const renderSecretFallbacks = ['/etc/secrets/ca.pem', '/etc/secrets/aiven-ca.pem'];
+  for (const candidate of renderSecretFallbacks) {
+    if (fs.existsSync(candidate)) {
+      return fs.readFileSync(candidate, 'utf8');
+    }
+  }
+
+  return null;
+}
+
 function validateDatabaseConfig(config = env) {
   const errors = [];
   if (!config.db.hasExplicitHost || config.db.host === 'your-mysql-service.aivencloud.com') {
@@ -149,10 +184,17 @@ function validateDatabaseConfig(config = env) {
     errors.push('DB_PASSWORD is required for cloud/SSL MySQL connections.');
   }
   if (config.db.ssl) {
-    if (!config.db.caCertPath) {
-      errors.push('DB_CA_CERT_PATH is required when DB_SSL=true.');
-    } else if (!fs.existsSync(config.db.caCertPath)) {
-      errors.push(`Aiven CA certificate not found at ${config.db.caCertPath}.`);
+    try {
+      const resolvedPem = resolveDbCaPem(config);
+      if (!resolvedPem) {
+        if (!config.db.caCertPath) {
+          errors.push('DB_CA_CERT_PATH, DB_CA_CERT_PEM, or DB_CA_CERT_BASE64 is required when DB_SSL=true.');
+        } else {
+          errors.push(`Aiven CA certificate not found at ${config.db.caCertPath}.`);
+        }
+      }
+    } catch (err) {
+      errors.push(err.message);
     }
   }
   return { valid: errors.length === 0, errors };
@@ -160,21 +202,22 @@ function validateDatabaseConfig(config = env) {
 
 function getDbSslOptions(config = env) {
   if (!config.db.ssl) return undefined;
+  const resolvedPem = resolveDbCaPem(config);
+  if (resolvedPem) {
+    return {
+      ca: resolvedPem,
+      rejectUnauthorized: true,
+      minVersion: 'TLSv1.2',
+    };
+  }
   if (!config.db.caCertPath) {
-    const err = new Error('DB_CA_CERT_PATH is required when DB_SSL=true.');
+    const err = new Error('DB_CA_CERT_PATH, DB_CA_CERT_PEM, or DB_CA_CERT_BASE64 is required when DB_SSL=true.');
     err.code = 'DB_CA_CERT_MISSING';
     throw err;
   }
-  if (!fs.existsSync(config.db.caCertPath)) {
-    const err = new Error(`CA certificate not found at "${config.db.caCertPath}".`);
-    err.code = 'DB_CA_CERT_NOT_FOUND';
-    throw err;
-  }
-  return {
-    ca: fs.readFileSync(config.db.caCertPath, 'utf8'),
-    rejectUnauthorized: true,
-    minVersion: 'TLSv1.2',
-  };
+  const err = new Error(`CA certificate not found at "${config.db.caCertPath}".`);
+  err.code = 'DB_CA_CERT_NOT_FOUND';
+  throw err;
 }
 
 function validateAiConfig(config = env) {

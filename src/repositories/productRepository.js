@@ -102,9 +102,16 @@ async function listProducts(filters = {}, { includeInactive = false } = {}) {
     const like = `%${q}%`;
     params.push(like, like, like, like, like);
   }
+  const departmentSlugs = new Set(['jewellery', 'accessories', 'beauty']);
   if (category) {
-    conditions.push('(c.slug = ? OR sc.slug = ?)');
-    params.push(category, category);
+    const normalizedCategory = String(category).trim().toLowerCase();
+    if (departmentSlugs.has(normalizedCategory)) {
+      conditions.push('(c.slug = ? OR sc.slug = ? OR c.department = ?)');
+      params.push(category, category, normalizedCategory);
+    } else {
+      conditions.push('(c.slug = ? OR sc.slug = ?)');
+      params.push(category, category);
+    }
   }
   if (department) {
     conditions.push('c.department = ?');
