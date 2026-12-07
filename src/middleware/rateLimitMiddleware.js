@@ -45,9 +45,17 @@ const aiLimiter = createLimiter({
   message: 'AI assistant rate limit reached. Please try again in a few minutes.',
 });
 
+const voiceLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  code: 'VOICE_RATE_LIMITED',
+  message: 'Voice concierge rate limit reached. Please try again shortly.',
+});
+
 module.exports = {
   apiLimiter,
   authLimiter,
   otpLimiter,
   aiLimiter,
+  voiceLimiter,
 };

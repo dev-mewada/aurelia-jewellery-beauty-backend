@@ -57,8 +57,14 @@ async function runMigration() {
       const sqlContent = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
       const statements = sqlContent
         .split(/;\s*(?:\r?\n|$)/)
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0 && !s.startsWith('--'));
+        .map((s) =>
+          s
+            .split(/\r?\n/)
+            .filter((line) => !line.trim().startsWith('--'))
+            .join('\n')
+            .trim()
+        )
+        .filter((s) => s.length > 0);
 
       for (const stmt of statements) {
         await conn.query(stmt);
