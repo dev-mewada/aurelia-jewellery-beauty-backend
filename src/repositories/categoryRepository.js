@@ -47,7 +47,7 @@ async function createCategory(data) {
       data.slug,
       data.description || null,
       data.imageUrl || null,
-      data.displayOrder || 0,
+      data.displayOrder ?? 0,
       data.isActive ? 1 : 0,
       data.seoTitle || null,
       data.seoDescription || null,
@@ -75,7 +75,13 @@ async function updateCategory(id, data) {
   Object.entries(mapping).forEach(([key, col]) => {
     if (data[key] !== undefined) {
       fields.push(`${col} = ?`);
-      params.push(key === 'isActive' ? (data[key] ? 1 : 0) : data[key] || null);
+      if (key === 'isActive') {
+        params.push(data[key] ? 1 : 0);
+      } else if (key === 'displayOrder') {
+        params.push(data[key] ?? 0);
+      } else {
+        params.push(data[key] === '' ? null : (data[key] ?? null));
+      }
     }
   });
 

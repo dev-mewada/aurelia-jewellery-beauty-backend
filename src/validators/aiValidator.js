@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { optionalPositiveNum } = require('./helpers');
 
 const assistantMessageSchema = z.object({
   message: z.string().trim().min(2, 'Please enter your question.').max(600),
@@ -11,7 +12,7 @@ const beautyFinderSchema = z.object({
   preferredCategory: z
     .enum(['skincare', 'face-wash', 'face-cream', 'moisturizers', 'serums', 'sunscreen', 'makeup', 'any'])
     .default('any'),
-  maxBudget: z.coerce.number().positive().optional(),
+  maxBudget: optionalPositiveNum,
   fragranceFree: z.boolean().optional().default(false),
 });
 

@@ -324,7 +324,7 @@ async function updateOrderStatus({ orderId, status, reason = null, actorUserId =
 
     await conn.execute(
       'UPDATE orders SET status = ?, payment_status = ?, cancelled_reason = COALESCE(?, cancelled_reason) WHERE id = ?',
-      [status, nextPaymentStatus, reason, orderId]
+      [status, nextPaymentStatus, reason ?? null, orderId]
     );
     if (status === 'delivered' && order.payment_method === 'COD') {
       await conn.execute('UPDATE payments SET status = "captured" WHERE order_id = ?', [orderId]);

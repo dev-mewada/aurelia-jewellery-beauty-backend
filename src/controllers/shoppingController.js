@@ -47,7 +47,7 @@ async function addToCart(req, res, next) {
 
 async function updateCartItem(req, res, next) {
   try {
-    const itemId = Number(req.params.itemId);
+    const itemId = parsePositiveInt(req.params.itemId, 'cart item id');
     const item = await cartRepository.findCartItem(req.user.id, itemId);
     if (!item) throw new AppError('Cart item not found.', 404, 'CART_ITEM_NOT_FOUND');
 
@@ -72,7 +72,8 @@ async function updateCartItem(req, res, next) {
 
 async function removeCartItem(req, res, next) {
   try {
-    await cartRepository.removeItem(req.user.id, Number(req.params.itemId));
+    const itemId = parsePositiveInt(req.params.itemId, 'cart item id');
+    await cartRepository.removeItem(req.user.id, itemId);
     const cart = await cartRepository.getCartDetails(req.user.id);
     return sendSuccess(res, { message: 'Item removed from shopping bag.', data: cart });
   } catch (err) {
@@ -135,7 +136,8 @@ async function createAddress(req, res, next) {
 
 async function updateAddress(req, res, next) {
   try {
-    const address = await userRepository.updateAddress(req.user.id, Number(req.params.id), req.body);
+    const addressId = parsePositiveInt(req.params.id, 'address id');
+    const address = await userRepository.updateAddress(req.user.id, addressId, req.body);
     if (!address) throw new AppError('Address not found.', 404, 'ADDRESS_NOT_FOUND');
     return sendSuccess(res, { message: 'Address updated.', data: { address } });
   } catch (err) {
@@ -145,7 +147,8 @@ async function updateAddress(req, res, next) {
 
 async function deleteAddress(req, res, next) {
   try {
-    const ok = await userRepository.deleteAddress(req.user.id, Number(req.params.id));
+    const addressId = parsePositiveInt(req.params.id, 'address id');
+    const ok = await userRepository.deleteAddress(req.user.id, addressId);
     if (!ok) throw new AppError('Address not found.', 404, 'ADDRESS_NOT_FOUND');
     return sendSuccess(res, { message: 'Address deleted.' });
   } catch (err) {
@@ -193,7 +196,8 @@ async function listMyOrders(req, res, next) {
 
 async function getOrderById(req, res, next) {
   try {
-    const order = await orderRepository.findOrderById(Number(req.params.id), req.user.id);
+    const orderId = parsePositiveInt(req.params.id, 'order id');
+    const order = await orderRepository.findOrderById(orderId, req.user.id);
     if (!order) throw new AppError('Order not found.', 404, 'ORDER_NOT_FOUND');
     return sendSuccess(res, { data: { order } });
   } catch (err) {
@@ -203,8 +207,9 @@ async function getOrderById(req, res, next) {
 
 async function cancelMyOrder(req, res, next) {
   try {
+    const orderId = parsePositiveInt(req.params.id, 'order id');
     const order = await orderService.cancelCustomerOrder({
-      orderId: Number(req.params.id),
+      orderId,
       userId: req.user.id,
       reason: req.body?.reason,
     });
