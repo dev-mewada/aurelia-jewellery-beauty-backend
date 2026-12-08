@@ -8,20 +8,32 @@ async function getOrCreateUserCart(userId) {
 }
 
 async function getCartDetails(userId) {
-  const cartId = await getOrCreateUserCart(userId);
-  const rows = await db.query(
-    `SELECT ci.id AS item_id, ci.product_id, ci.variant_id, ci.quantity,
+  const joinedRows = await db.query(
+    `SELECT c.id AS cart_id,
+            ci.id AS item_id, ci.product_id, ci.variant_id, ci.quantity,
             p.name, p.slug, p.sku, p.price, p.sale_price, p.stock_quantity, p.is_active,
             pv.variant_name, pv.sku AS variant_sku, pv.price AS variant_price,
             pv.sale_price AS variant_sale_price, pv.stock_quantity AS variant_stock,
             (SELECT image_url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS image_url
-     FROM cart_items ci
-     JOIN products p ON p.id = ci.product_id
+     FROM carts c
+     LEFT JOIN cart_items ci ON ci.cart_id = c.id
+     LEFT JOIN products p ON p.id = ci.product_id
      LEFT JOIN product_variants pv ON pv.id = ci.variant_id
-     WHERE ci.cart_id = ?
+     WHERE c.user_id = ?
      ORDER BY ci.id DESC`,
-    [cartId]
+    [userId]
   );
+
+  let cartId;
+  let rows;
+  if (!joinedRows.length) {
+    const inserted = await db.query('INSERT INTO carts (user_id) VALUES (?)', [userId]);
+    cartId = inserted.insertId;
+    rows = [];
+  } else {
+    cartId = joinedRows[0].cart_id;
+    rows = joinedRows.filter((row) => row.item_id !== null);
+  }
 
   let subtotal = 0;
   let itemCount = 0;

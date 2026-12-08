@@ -10,6 +10,13 @@ function parseJsonSafe(val, fallback) {
   }
 }
 
+const COMPACT_PRODUCT_COLUMNS = `
+  p.id, p.name, p.slug, p.sku, p.short_description, p.category_id, p.subcategory_id,
+  p.brand, p.price, p.sale_price, p.stock_quantity, p.color, p.size, p.material,
+  p.weight, p.skin_type, p.is_featured, p.is_best_seller, p.is_new_arrival,
+  p.is_active, p.rating_avg, p.review_count, p.view_count, p.created_at, p.updated_at
+`.trim();
+
 function mapProductRow(row) {
   if (!row) return null;
   return {
@@ -26,7 +33,7 @@ function mapProductRow(row) {
   };
 }
 
-async function attachMediaAndVariants(products) {
+async function attachMediaAndVariants(products, { maxImagesPerProduct = null } = {}) {
   if (!products.length) return [];
   const ids = products.map((p) => p.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -49,7 +56,10 @@ async function attachMediaAndVariants(products) {
   const imgMap = new Map();
   images.forEach((img) => {
     if (!imgMap.has(img.product_id)) imgMap.set(img.product_id, []);
-    imgMap.get(img.product_id).push({ ...img, is_primary: Boolean(img.is_primary) });
+    const bucket = imgMap.get(img.product_id);
+    if (maxImagesPerProduct === null || bucket.length < maxImagesPerProduct) {
+      bucket.push({ ...img, is_primary: Boolean(img.is_primary) });
+    }
   });
 
   const varMap = new Map();
@@ -63,15 +73,21 @@ async function attachMediaAndVariants(products) {
     });
   });
 
-  return products.map((p) => ({
-    ...mapProductRow(p),
-    images: imgMap.get(p.id) || [],
-    primary_image: (imgMap.get(p.id) || [])[0]?.image_url || null,
-    variants: varMap.get(p.id) || [],
-  }));
+  return products.map((p) => {
+    const prodImages = imgMap.get(p.id) || [];
+    return {
+      ...mapProductRow(p),
+      images: prodImages,
+      primary_image: prodImages[0]?.image_url || null,
+      variants: varMap.get(p.id) || [],
+    };
+  });
 }
 
-async function listProducts(filters = {}, { includeInactive = false } = {}) {
+async function listProducts(
+  filters = {},
+  { includeInactive = false, compact = false, prioritizeDepartment = false } = {}
+) {
   const {
     page = 1,
     limit = 12,
@@ -150,32 +166,40 @@ async function listProducts(filters = {}, { includeInactive = false } = {}) {
     rating_desc: 'p.rating_avg DESC, p.review_count DESC',
     popular: 'p.is_best_seller DESC, p.view_count DESC, p.rating_avg DESC',
   };
-  const orderSql = sortMap[sort] || sortMap.newest;
+  const baseOrderSql = sortMap[sort] || sortMap.newest;
+  const useDeptPriority = prioritizeDepartment || filters.prioritizeDepartment === 'true';
+  const orderSql = useDeptPriority
+    ? `CASE c.department WHEN 'jewellery' THEN 0 WHEN 'accessories' THEN 1 WHEN 'beauty' THEN 2 ELSE 3 END ASC, ${baseOrderSql}`
+    : baseOrderSql;
   const offset = (Number(page) - 1) * Number(limit);
+  const selectColumns = compact ? COMPACT_PRODUCT_COLUMNS : 'p.*';
 
-  const countRows = await db.query(
-    `SELECT COUNT(*) AS total
-     FROM products p
-     JOIN categories c ON c.id = p.category_id
-     LEFT JOIN categories sc ON sc.id = p.subcategory_id
-     ${whereSql}`,
-    params
-  );
+  const [countRows, rows] = await Promise.all([
+    db.query(
+      `SELECT COUNT(*) AS total
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+       LEFT JOIN categories sc ON sc.id = p.subcategory_id
+       ${whereSql}`,
+      params
+    ),
+    db.query(
+      `SELECT ${selectColumns}, c.name AS category_name, c.slug AS category_slug, c.department AS department,
+              sc.name AS subcategory_name, sc.slug AS subcategory_slug
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+       LEFT JOIN categories sc ON sc.id = p.subcategory_id
+       ${whereSql}
+       ORDER BY ${orderSql}
+       LIMIT ${Number(limit)} OFFSET ${Number(offset)}`,
+      params
+    ),
+  ]);
   const total = Number(countRows[0]?.total || 0);
 
-  const rows = await db.query(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.department AS department,
-            sc.name AS subcategory_name, sc.slug AS subcategory_slug
-     FROM products p
-     JOIN categories c ON c.id = p.category_id
-     LEFT JOIN categories sc ON sc.id = p.subcategory_id
-     ${whereSql}
-     ORDER BY ${orderSql}
-     LIMIT ${Number(limit)} OFFSET ${Number(offset)}`,
-    params
-  );
-
-  const items = await attachMediaAndVariants(rows);
+  const items = await attachMediaAndVariants(rows, {
+    maxImagesPerProduct: compact ? 2 : null,
+  });
   return {
     items,
     pagination: {
@@ -243,7 +267,7 @@ async function incrementViewCount(productId) {
 
 async function listRelatedProducts(product, limit = 4) {
   const rows = await db.query(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.department AS department,
+    `SELECT ${COMPACT_PRODUCT_COLUMNS}, c.name AS category_name, c.slug AS category_slug, c.department AS department,
             sc.name AS subcategory_name, sc.slug AS subcategory_slug
      FROM products p
      JOIN categories c ON c.id = p.category_id
@@ -253,7 +277,7 @@ async function listRelatedProducts(product, limit = 4) {
      LIMIT ${Number(limit)}`,
     [product.id, product.category_id, product.department, product.category_id]
   );
-  return attachMediaAndVariants(rows);
+  return attachMediaAndVariants(rows, { maxImagesPerProduct: 2 });
 }
 
 async function createProduct(data, adminUserId = null) {

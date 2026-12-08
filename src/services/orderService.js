@@ -6,6 +6,7 @@ const cartRepository = require('../repositories/cartRepository');
 const paymentService = require('./paymentService');
 const emailService = require('../emails/emailService');
 const emailTemplates = require('../emails/emailTemplates');
+const memoryCache = require('../utils/memoryCache');
 
 async function previewCoupon({ code, userId }) {
   const cart = await cartRepository.getCartDetails(userId);
@@ -43,6 +44,7 @@ async function placeOrder({ user, addressId, shippingAddress, couponCode, paymen
     paymentMethod,
     customerNotes,
   });
+  memoryCache.invalidateCatalog();
 
   if (emailService.isEmailConfigured()) {
     const customerMail = emailTemplates.orderConfirmationEmail({
@@ -92,13 +94,15 @@ async function cancelCustomerOrder({ orderId, userId, reason }) {
       'CANCELLATION_NOT_ALLOWED'
     );
   }
-  return orderRepository.updateOrderStatus({
+  const updated = await orderRepository.updateOrderStatus({
     orderId,
     status: 'cancelled',
     reason: reason || 'Cancelled by customer',
     actorUserId: userId,
     restoreOnCancel: true,
   });
+  memoryCache.invalidateCatalog();
+  return updated;
 }
 
 async function adminUpdateOrderStatus({ orderId, status, reason, adminUserId }) {
@@ -112,6 +116,7 @@ async function adminUpdateOrderStatus({ orderId, status, reason, adminUserId }) 
     actorUserId: adminUserId,
     restoreOnCancel: true,
   });
+  memoryCache.invalidateCatalog();
 
   if (emailService.isEmailConfigured() && existing.customer_email) {
     const mail = emailTemplates.orderStatusUpdateEmail({

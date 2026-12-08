@@ -8,6 +8,7 @@ const aiProvider = require('../ai/aiProvider');
 const AppError = require('../utils/AppError');
 const { parsePositiveInt } = require('../utils/params');
 const { sendSuccess } = require('../utils/apiResponse');
+const memoryCache = require('../utils/memoryCache');
 
 async function getDashboard(req, res, next) {
   try {
@@ -149,6 +150,7 @@ async function adjustInventory(req, res, next) {
       ...req.body,
       adminUserId: req.user.id,
     });
+    memoryCache.invalidateCatalog();
     await adminRepository.logAdminActivity({
       adminUserId: req.user.id,
       action: 'ADJUST_INVENTORY',
@@ -260,6 +262,7 @@ async function listBanners(_req, res, next) {
 async function createBanner(req, res, next) {
   try {
     const banner = await adminRepository.createBanner(req.body);
+    memoryCache.invalidateCatalog();
     return sendSuccess(res, { statusCode: 201, message: 'Banner created.', data: { banner } });
   } catch (err) {
     return next(err);
@@ -270,6 +273,7 @@ async function deleteBanner(req, res, next) {
   try {
     const id = parsePositiveInt(req.params.id, 'banner id');
     await adminRepository.deleteBanner(id);
+    memoryCache.invalidateCatalog();
     return sendSuccess(res, { message: 'Banner deleted.' });
   } catch (err) {
     return next(err);
@@ -290,6 +294,7 @@ async function moderateReview(req, res, next) {
     const id = parsePositiveInt(req.params.id, 'review id');
     const ok = await adminRepository.moderateReview(id, req.body.status);
     if (!ok) throw new AppError('Review not found.', 404, 'REVIEW_NOT_FOUND');
+    memoryCache.invalidateCatalog();
     return sendSuccess(res, { message: 'Review status updated.' });
   } catch (err) {
     return next(err);
