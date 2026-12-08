@@ -10,6 +10,10 @@ const server = app.listen(env.port, () => {
     database: env.db.database,
     ssl: env.db.ssl,
   });
+  // Warm up one DB pool TCP/SSL connection asynchronously after boot
+  if (!env.isTest) {
+    db.testConnection().catch(() => {});
+  }
 });
 
 function shutdown(signal) {

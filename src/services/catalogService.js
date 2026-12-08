@@ -2,6 +2,7 @@ const categoryRepository = require('../repositories/categoryRepository');
 const productRepository = require('../repositories/productRepository');
 const reviewRepository = require('../repositories/reviewRepository');
 const AppError = require('../utils/AppError');
+const memoryCache = require('../utils/memoryCache');
 
 function slugify(text) {
   return String(text || '')
@@ -11,13 +12,19 @@ function slugify(text) {
     .replace(/^-+|-+$/g, '');
 }
 
-async function listCategories(options) {
-  return categoryRepository.listCategories(options);
+async function listCategories(options = {}) {
+  if (options?.includeInactive) {
+    return categoryRepository.listCategories(options);
+  }
+  const key = memoryCache.buildKey('categories', { department: options?.department || 'all' });
+  return memoryCache.getOrSet(key, 120_000, () => categoryRepository.listCategories(options));
 }
 
 async function createCategory(data) {
   const slug = data.slug ? slugify(data.slug) : slugify(data.name);
-  return categoryRepository.createCategory({ ...data, slug });
+  const created = await categoryRepository.createCategory({ ...data, slug });
+  memoryCache.invalidateCatalog();
+  return created;
 }
 
 async function updateCategory(id, data) {
@@ -25,39 +32,61 @@ async function updateCategory(id, data) {
   if (!existing) throw new AppError('Category not found.', 404, 'CATEGORY_NOT_FOUND');
   const nextData = { ...data };
   if (data.slug) nextData.slug = slugify(data.slug);
-  return categoryRepository.updateCategory(id, nextData);
+  const updated = await categoryRepository.updateCategory(id, nextData);
+  memoryCache.invalidateCatalog();
+  return updated;
 }
 
 async function deleteCategory(id) {
   const existing = await categoryRepository.findById(id);
   if (!existing) throw new AppError('Category not found.', 404, 'CATEGORY_NOT_FOUND');
-  return categoryRepository.deleteCategory(id);
+  const deleted = await categoryRepository.deleteCategory(id);
+  memoryCache.invalidateCatalog();
+  return deleted;
 }
 
-async function listProducts(filters, options) {
-  return productRepository.listProducts(filters, options);
+async function listProducts(filters, options = {}) {
+  if (options?.includeInactive) {
+    return productRepository.listProducts(filters, options);
+  }
+  const key = memoryCache.buildKey('products', {
+    ...filters,
+    compact: Boolean(options?.compact),
+    prioritizeDepartment: Boolean(options?.prioritizeDepartment || filters?.prioritizeDepartment === 'true'),
+  });
+  return memoryCache.getOrSet(key, 45_000, () => productRepository.listProducts(filters, options));
 }
 
 async function searchSuggestions(q) {
   if (!q || q.trim().length < 2) return [];
-  return productRepository.searchSuggestions(q.trim());
+  const normalized = q.trim().toLowerCase();
+  const key = memoryCache.buildKey('suggestions', { q: normalized });
+  return memoryCache.getOrSet(key, 45_000, () => productRepository.searchSuggestions(q.trim()));
 }
 
 async function getProductDetail(slug) {
-  const product = await productRepository.findBySlug(slug);
-  if (!product) throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
+  const key = memoryCache.buildKey('product-detail', { slug });
+  const detail = await memoryCache.getOrSet(key, 60_000, async () => {
+    const product = await productRepository.findBySlug(slug);
+    if (!product) throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
 
-  await productRepository.incrementViewCount(product.id).catch(() => {});
-  const [relatedProducts, reviews] = await Promise.all([
-    productRepository.listRelatedProducts(product, 4),
-    reviewRepository.listApprovedForProduct(product.id),
-  ]);
+    const [relatedProducts, reviews] = await Promise.all([
+      productRepository.listRelatedProducts(product, 4),
+      reviewRepository.listApprovedForProduct(product.id),
+    ]);
 
-  return {
-    product,
-    relatedProducts,
-    reviews,
-  };
+    return {
+      product,
+      relatedProducts,
+      reviews,
+    };
+  });
+
+  if (detail?.product?.id) {
+    void productRepository.incrementViewCount(detail.product.id).catch(() => {});
+  }
+
+  return detail;
 }
 
 async function getProductById(id) {
@@ -79,6 +108,7 @@ async function createProduct(data, adminUserId) {
   const slug = existingSlug ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug;
 
   const productId = await productRepository.createProduct({ ...data, slug }, adminUserId);
+  memoryCache.invalidateCatalog();
   return productRepository.findById(productId);
 }
 
@@ -94,12 +124,14 @@ async function updateProduct(id, data) {
   }
 
   await productRepository.updateProduct(id, nextData);
+  memoryCache.invalidateCatalog();
   return productRepository.findById(id);
 }
 
 async function deleteProduct(id) {
   const ok = await productRepository.deactivateOrDeleteProduct(id);
   if (!ok) throw new AppError('Product not found.', 404, 'PRODUCT_NOT_FOUND');
+  memoryCache.invalidateCatalog();
   return { deactivated: true };
 }
 
@@ -117,6 +149,7 @@ async function submitReview({ productId, userId, rating, title, comment }) {
     comment,
     isVerifiedPurchase,
   });
+  memoryCache.invalidateCatalog();
   return reviewRepository.listApprovedForProduct(productId);
 }
 

@@ -20,6 +20,7 @@ const productQuerySchema = z.object({
   featured: z.enum(['true', 'false']).optional(),
   bestSeller: z.enum(['true', 'false']).optional(),
   newArrival: z.enum(['true', 'false']).optional(),
+  prioritizeDepartment: z.enum(['true', 'false']).optional(),
   sort: z
     .enum(['newest', 'price_asc', 'price_desc', 'rating_desc', 'popular'])
     .default('newest'),
